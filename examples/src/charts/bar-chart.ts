@@ -123,11 +123,10 @@ export function renderBarChart(
   const wrapper = d3.create('div').attr('class', 'relative')
   wrapper.append(() => svgNode)
 
+  // Not `role="dialog"`: TalkBack treats a dialog as a pane
+  // and reads all of it again on every change inside it
   const tooltip = wrapper
     .append('div')
-    // A labelled group, not `role="dialog"`: TalkBack treats a dialog as a pane
-    // and reads all of it again on every change inside it
-    .attr('role', 'group')
     .attr('class', 'absolute z-10 hidden w-60 max-w-[90%] rounded-2xl border border-gray-200 bg-white p-4 shadow-lg')
     .on('keydown', (event: KeyboardEvent) => {
       if (event.key === 'Escape') {
@@ -155,38 +154,35 @@ export function renderBarChart(
     // Build the content while hidden and show it in one step, so the screen reader sees a single change
     tooltip
       .classed('hidden', true)
-      .attr('aria-label', `Desglose de ${datum.category}`)
       .style('left', `${anchorX * 100}%`)
       .style('top', `${anchorY * 100}%`)
       .style('transform', `translate(${translateX}, ${translateY})`)
       .selectChildren()
       .remove()
 
-    const header = tooltip.append('div').attr('class', 'mb-2 flex items-start justify-between gap-2')
-    const heading = header.append('div')
-    heading.append('p').attr('class', 'm-0 font-bold text-gray-900').text(datum.category)
-    heading
+    // The breakdown takes focus without the close button inside it:
+    // TalkBack reads a focused container's text as one item, and a button nested in it
+    // drops out of Controls navigation
+    const summary = tooltip
+      .append('div')
+      .attr('role', 'group')
+      .attr('tabindex', -1)
+      .attr('class', 'outline-none')
+    summary.append('p').attr('class', 'm-0 pr-8 font-bold text-gray-900').text(datum.category)
+    summary
       .append('p')
-      .attr('class', 'm-0 text-sm text-gray-500')
+      .attr('class', 'm-0 mb-2 pr-8 text-sm text-gray-500')
       .text(`${formatEuro(datum.value)} esta semana`)
 
-    const closeButton = header
-      .append('button')
-      .attr('type', 'button')
-      .attr('aria-label', 'Cerrar desglose')
-      .attr(
-        'class',
-        'flex size-8 shrink-0 cursor-pointer items-center justify-center rounded-full text-lg leading-none text-gray-500 hover:bg-gray-100 hover:text-gray-900 focus-visible:outline-2 focus-visible:outline-gray-900',
-      )
-      .text('×')
-      .on('click', hideTooltip)
-
-    const items = tooltip
+    const items = summary
       .append('ul')
+      // Without list semantics TalkBack folds the rows into the focused tooltip and reads them with it
+      .attr('role', 'none')
       .attr('class', 'm-0 flex list-none flex-col gap-1.5 p-0')
       .selectAll('li')
       .data(datum.breakdown)
       .join('li')
+      .attr('role', 'none')
       .attr('class', 'flex items-center gap-2 text-sm')
 
     items
@@ -200,11 +196,21 @@ export function renderBarChart(
       .attr('class', 'font-bold text-gray-900')
       .text(item => `${formatEuro(item.value)} (${formatPercent(item.value / datum.value)})`)
 
+    tooltip
+      .append('button')
+      .attr('type', 'button')
+      .attr('aria-label', 'Cerrar desglose')
+      .attr(
+        'class',
+        'absolute right-3 top-3 flex size-8 cursor-pointer items-center justify-center rounded-full text-lg leading-none text-gray-500 hover:bg-gray-100 hover:text-gray-900 focus-visible:outline-2 focus-visible:outline-gray-900',
+      )
+      .text('×')
+      .on('click', hideTooltip)
+
     tooltip.classed('hidden', false)
     bars.attr('aria-expanded', item => String(item === datum))
 
-    // Move focus into the tooltip so keyboard and screen reader users land on it
-    closeButton.node()?.focus()
+    summary.node()?.focus()
   }
 
   host.replaceChildren(wrapper.node() as HTMLDivElement)
